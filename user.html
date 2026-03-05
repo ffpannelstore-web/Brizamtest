@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Brizam - Pure Ghee & Achar</title>
+    
+    <!-- Fonts & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Firebase SDK (v8 compat for pure JS ease) -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        :root {
+            --primary: #2e7d32; /* Organic Green */
+            --primary-dark: #1b5e20;
+            --secondary: #ffb300; /* Gold */
+            --bg: #f5f5f5;
+            --surface: #ffffff;
+            --text-main: #212121;
+            --text-muted: #757575;
+            --danger: #d32f2f;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+        }
+
+        /* App Container (Android Look) */
+        #app-container {
+            width: 100%;
+            max-width: 480px;
+            height: 100vh;
+            height: 100dvh;
+            background-color: var(--bg);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 0 20px rgba(0,0,0,0.2);
+        }
+
+        /* Common Utilities */
+        .hidden { display: none !important; }
+        .view-section { flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 70px; display: none; }
+        .view-section.active { display: block; }
+        .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-family: 'Poppins'; font-weight: 600; font-size: 16px; cursor: pointer; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:active { background: var(--primary-dark); }
+        .btn-secondary { background: var(--secondary); color: white; }
+        
+        input, textarea { width: 100%; padding: 12px; margin-bottom: 12px; border: 1px solid #ddd; border-radius: 8px; font-family: 'Roboto'; font-size: 14px; outline: none; }
+        input:focus, textarea:focus { border-color: var(--primary); }
+
+        /* Splash & Auth */
+        #splash-screen, #auth-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: var(--surface); z-index: 1000; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; }
+        .brand-logo { font-size: 40px; color: var(--primary); font-weight: 700; margin-bottom: 10px; }
+        .brand-logo span { color: var(--secondary); }
+        .auth-box { width: 100%; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .auth-tabs { display: flex; margin-bottom: 20px; }
+        .auth-tab { flex: 1; text-align: center; padding: 10px; font-weight: 600; border-bottom: 2px solid #ddd; color: var(--text-muted); }
+        .auth-tab.active { border-bottom-color: var(--primary); color: var(--primary); }
+
+        /* Header */
+        header { background: var(--primary); color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; z-index: 10; position: relative; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        header h1 { font-size: 20px; font-weight: 600; }
+        .announcement { background: var(--secondary); color: #000; text-align: center; padding: 5px; font-size: 12px; font-weight: 500; overflow: hidden; white-space: nowrap; }
+
+        /* Bottom Nav */
+        .bottom-nav { position: absolute; bottom: 0; left: 0; width: 100%; background: var(--surface); display: flex; justify-content: space-around; padding: 10px 0; box-shadow: 0 -2px 10px rgba(0,0,0,0.05); z-index: 10; border-top: 1px solid #eee; }
+        .nav-item { display: flex; flex-direction: column; align-items: center; color: var(--text-muted); font-size: 12px; text-decoration: none; position: relative; }
+        .nav-item i { font-size: 20px; margin-bottom: 4px; }
+        .nav-item.active { color: var(--primary); }
+        .cart-badge { position: absolute; top: -5px; right: 5px; background: var(--danger); color: white; font-size: 10px; padding: 2px 6px; border-radius: 10px; font-weight: bold; }
+
+        /* Sliders & Ads */
+        .slider-container { width: 100%; height: 180px; background: #ddd; position: relative; overflow: hidden; }
+        .slide { width: 100%; height: 100%; object-fit: cover; display: none; }
+        .slide.active { display: block; animation: fade 0.5s ease; }
+        @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Product Grid */
+        .section-title { padding: 15px; font-size: 18px; color: var(--text-main); font-weight: 600; }
+        .product-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 10px; }
+        .product-card { background: var(--surface); border-radius: 10px; padding: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); display: flex; flex-direction: column; }
+        .product-card img { width: 100%; height: 120px; object-fit: cover; border-radius: 8px; margin-bottom: 10px; }
+        .p-title { font-size: 14px; font-weight: 600; color: var(--text-main); margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+        .p-weight { font-size: 12px; color: var(--text-muted); margin-bottom: 5px; }
+        .p-price { font-size: 16px; font-weight: 700; color: var(--primary); margin-bottom: 10px; }
+        .btn-add { background: var(--primary); color: white; border: none; padding: 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+        .btn-add:disabled { background: #ccc; }
+
+        /* Cart View */
+        .cart-item { display: flex; background: white; margin: 10px; padding: 10px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .cart-item img { width: 60px; height: 60px; object-fit: cover; border-radius: 6px; margin-right: 10px; }
+        .cart-details { flex: 1; }
+        .cart-actions { display: flex; align-items: center; margin-top: 5px; }
+        .qty-btn { width: 25px; height: 25px; background: #eee; border: none; border-radius: 4px; font-weight: bold; }
+        .qty-val { margin: 0 10px; font-size: 14px; font-weight: 600; }
+        .cart-summary { padding: 15px; background: white; margin-top: 10px; border-top: 1px solid #eee; }
+        .summary-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }
+        .summary-total { font-weight: 700; font-size: 16px; color: var(--primary); border-top: 1px solid #eee; padding-top: 8px; }
+        .promo-box { display: flex; gap: 5px; margin: 10px 15px; }
+
+        /* Orders & Profile */
+        .profile-card { background: var(--primary); color: white; padding: 20px; margin-bottom: 10px; }
+        .order-card { background: white; margin: 10px; padding: 15px; border-radius: 8px; border-left: 4px solid var(--secondary); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .order-status { font-weight: bold; text-transform: uppercase; font-size: 12px; float: right; }
+        .status-Pending { color: orange; } .status-Packed { color: blue; } .status-Delivered { color: green; } .status-Cancelled { color: red; }
+
+        /* Search */
+        .search-bar { padding: 10px; background: white; position: sticky; top: 0; z-index: 5; }
+        .search-bar input { margin: 0; border-radius: 20px; padding: 10px 15px; background: #f0f0f0; border: none; }
+        
+        /* Product Modal */
+        #product-modal { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 100; display: none; align-items: flex-end; }
+        .modal-content { background: white; width: 100%; height: 80%; border-radius: 20px 20px 0 0; padding: 20px; overflow-y: auto; position: relative; }
+        .close-modal { position: absolute; top: 15px; right: 20px; font-size: 24px; color: #333; }
+        .modal-img-slider { display: flex; overflow-x: auto; gap: 10px; margin-bottom: 15px; }
+        .modal-img-slider img { width: 80%; height: 200px; object-fit: cover; border-radius: 10px; flex-shrink: 0; }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    
+    <!-- Splash Screen -->
+    <div id="splash-screen">
+        <div class="brand-logo">Bri<span>zam</span></div>
+        <p style="color:var(--text-muted); font-size: 14px;">Pure Ghee & Homemade Achar</p>
+    </div>
+
+    <!-- Auth Screen -->
+    <div id="auth-screen" class="hidden">
+        <div class="brand-logo" style="margin-bottom: 30px;">Bri<span>zam</span></div>
+        <div class="auth-box">
+            <div class="auth-tabs">
+                <div class="auth-tab active" onclick="switchAuthTab('login')">Login</div>
+                <div class="auth-tab" onclick="switchAuthTab('signup')">Sign Up</div>
+            </div>
+            
+            <!-- Login Form -->
+            <form id="login-form">
+                <input type="email" id="login-email" placeholder="Email Address" required>
+                <input type="password" id="login-password" placeholder="Password" required>
+                <button type="submit" class="btn btn-primary">Login</button>
+            </form>
+
+            <!-- Signup Form -->
+            <form id="signup-form" class="hidden">
+                <input type="text" id="signup-name" placeholder="Full Name" required>
+                <input type="email" id="signup-email" placeholder="Email Address" required>
+                <input type="password" id="signup-password" placeholder="Password (min 6 chars)" required>
+                <input type="text" id="signup-referral" placeholder="Referral Code (Optional)">
+                <button type="submit" class="btn btn-primary">Sign Up</button>
+            </form>
+            <p id="auth-error" style="color:var(--danger); font-size: 12px; margin-top: 10px; text-align: center;"></p>
+        </div>
+    </div>
+
+    <!-- Main App Content -->
+    <div id="main-app" class="hidden" style="display: flex; flex-direction: column; height: 100%;">
+        
+        <div class="announcement"><marquee id="anno-text">Welcome to Brizam! Pure homemade goodness.</marquee></div>
+        <header>
+            <h1>Brizam</h1>
+            <i class="fas fa-bell" onclick="requestPushPermission()"></i>
+        </header>
+
+        <!-- Home Tab -->
+        <div id="view-home" class="view-section active">
+            <div class="slider-container" id="home-slider">
+                <!-- Slides injected via JS -->
+            </div>
+            
+            <div class="section-title">Pure Ghee</div>
+            <div class="product-grid" id="grid-ghee"></div>
+
+            <div class="section-title">Homemade Achar</div>
+            <div class="product-grid" id="grid-achar"></div>
+            
+            <div style="height: 20px;"></div>
+        </div>
+
+        <!-- Search Tab -->
+        <div id="view-search" class="view-section">
+            <div class="search-bar">
+                <input type="text" id="search-input" placeholder="Search for Ghee, Mango Achar..." onkeyup="searchProducts()">
+            </div>
+            <div class="product-grid" id="search-results" style="margin-top: 10px;"></div>
+        </div>
+
+        <!-- Cart Tab -->
+        <div id="view-cart" class="view-section">
+            <div class="section-title">Your Cart</div>
+            <div id="cart-items-container"></div>
+            
+            <div class="promo-box" id="promo-container">
+                <input type="text" id="promo-code" placeholder="Enter Discount Code">
+                <button class="btn btn-secondary" style="width: 80px;" onclick="applyPromo()">Apply</button>
+            </div>
+            <p id="promo-msg" style="padding: 0 15px; font-size: 12px; font-weight: 500;"></p>
+
+            <div class="cart-summary">
+                <div class="summary-row"><span>Subtotal:</span> <span id="cart-subtotal">₹0</span></div>
+                <div class="summary-row"><span>Discount:</span> <span id="cart-discount" style="color:var(--primary)">-₹0</span></div>
+                <div class="summary-row"><span>Delivery:</span> <span id="cart-delivery">₹0</span></div>
+                <div class="summary-row summary-total"><span>Total to Pay (COD):</span> <span id="cart-total">₹0</span></div>
+                <button class="btn btn-primary" style="margin-top: 15px;" onclick="openCheckout()">Checkout securely</button>
+            </div>
+        </div>
+
+        <!-- Checkout Sub-Tab (Hidden by default) -->
+        <div id="view-checkout" class="view-section" style="background: white; position: absolute; top:0; left:0; width:100%; height:100%; z-index: 50;">
+            <div style="padding: 15px; background: var(--primary); color: white; display: flex; align-items: center;">
+                <i class="fas fa-arrow-left" style="margin-right: 15px; font-size: 18px;" onclick="switchTab('cart')"></i>
+                <h2 style="font-size: 18px;">Delivery Details</h2>
+            </div>
+            <div style="padding: 20px;">
+                <form id="checkout-form">
+                    <input type="text" id="co-name" placeholder="Full Name" required>
+                    <input type="tel" id="co-mobile" placeholder="Mobile Number" required>
+                    <textarea id="co-address" placeholder="Full Address with Pincode" rows="3" required></textarea>
+                    <input type="text" id="co-landmark" placeholder="Landmark (Optional)">
+                    <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 15px;">Payment Method: Cash on Delivery (COD)</p>
+                    <button type="submit" class="btn btn-primary">Place Order <span id="co-btn-amt"></span></button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Profile Tab -->
+        <div id="view-profile" class="view-section">
+            <div class="profile-card">
+                <h2 id="prof-name">User Name</h2>
+                <p id="prof-email" style="font-size: 12px; margin-bottom: 10px;">user@gmail.com</p>
+                <div style="background: rgba(255,255,255,0.2); padding: 10px; border-radius: 8px;">
+                    <p style="font-size: 12px;">Your Referral Code:</p>
+                    <h3 id="prof-refcode" style="letter-spacing: 2px; color: var(--secondary);">---</h3>
+                    <p style="font-size: 10px; margin-top: 5px;">Share to give 10% OFF, you'll earn benefits!</p>
+                </div>
+            </div>
+            <div class="section-title" style="display: flex; justify-content: space-between;">
+                My Orders
+                <span onclick="logout()" style="color:var(--danger); font-size: 14px; font-weight: 500;">Logout</span>
+            </div>
+            <div id="orders-list"></div>
+        </div>
+
+        <!-- Bottom Navigation -->
+        <div class="bottom-nav">
+            <div class="nav-item active" onclick="switchTab('home')" id="nav-home">
+                <i class="fas fa-home"></i> Home
+            </div>
+            <div class="nav-item" onclick="switchTab('search')" id="nav-search">
+                <i class="fas fa-search"></i> Search
+            </div>
+            <div class="nav-item" onclick="switchTab('cart')" id="nav-cart">
+                <i class="fas fa-shopping-cart"></i> Cart
+                <span class="cart-badge" id="cart-count">0</span>
+            </div>
+            <div class="nav-item" onclick="switchTab('profile')" id="nav-profile">
+                <i class="fas fa-user"></i> Profile
+            </div>
+        </div>
+    </div>
+
+    <!-- Product Details Modal -->
+    <div id="product-modal">
+        <div class="modal-content">
+            <i class="fas fa-times close-modal" onclick="closeProductModal()"></i>
+            <div class="modal-img-slider" id="modal-imgs"></div>
+            <h2 id="modal-title" style="font-size: 18px; color: var(--text-main); margin-bottom: 5px;"></h2>
+            <p id="modal-weight" style="font-size: 14px; color: var(--text-muted); margin-bottom: 10px;"></p>
+            <h3 id="modal-price" style="font-size: 20px; color: var(--primary); margin-bottom: 15px;"></h3>
+            <p id="modal-desc" style="font-size: 14px; color: var(--text-main); margin-bottom: 20px; line-height: 1.5;"></p>
+            <button class="btn btn-secondary" id="modal-add-btn" onclick="addFromModal()">Add to Cart</button>
+        </div>
+    </div>
+
+</div>
+
+<!-- JavaScript Logic -->
+<script>
+    // ⚠️ REPLACE THIS CONFIG WITH YOUR FIREBASE PROJECT DETAILS ⚠️
+    const firebaseConfig = {
+  apiKey: "AIzaSyCcLDj1ubPFg-QG1JsZEZ34HO9s2YgHAA8",
+  authDomain: "brizam-c4bcd.firebaseapp.com",
+  databaseURL: "https://brizam-c4bcd-default-rtdb.firebaseio.com",
+  projectId: "brizam-c4bcd",
+  storageBucket: "brizam-c4bcd.firebasestorage.app",
+  messagingSenderId: "33632165894",
+  appId: "1:33632165894:web:412cd2495b377ab948a387"
+};
+
+    // Initialize Firebase
+    if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+    }
+    const auth = firebase.auth();
+    const db = firebase.database();
+
+    // Global App State
+    let currentUser = null;
+    let userData = null;
+    let productsList = [];
+    let cart = JSON.parse(localStorage.getItem('brizam_cart')) || [];
+    let appSettings = { deliveryCharge: 40, freeDeliveryAbove: 500, refDiscountPercent: 10, refEnabled: true };
+    let appliedPromo = null; // { code, type: 'flat'/'percent', value }
+    
+    // Elements
+    const splashScreen = document.getElementById('splash-screen');
+    const authScreen = document.getElementById('auth-screen');
+    const mainApp = document.getElementById('main-app');
+
+    // Init App
+    window.onload = () => {
+        setTimeout(() => {
+            auth.onAuthStateChanged(user => {
+                if (user) {
+                    currentUser = user;
+                    fetchUserData(user.uid);
+                    initMainApp();
+                } else {
+                    splashScreen.classList.add('hidden');
+                    authScreen.classList.remove('hidden');
+                }
+            });
+        }, 1500); // 1.5s splash
+        updateCartCount();
+    };
+
+    /* ================= AUTHENTICATION ================= */
+    function switchAuthTab(tab) {
+        document.querySelectorAll('.auth-tab').forEach(el => el.classList.remove('active'));
+        if(tab === 'login') {
+            document.querySelector('.auth-tab:nth-child(1)').classList.add('active');
+            document.getElementById('login-form').classList.remove('hidden');
+            document.getElementById('signup-form').classList.add('hidden');
+        } else {
+            document.querySelector('.auth-tab:nth-child(2)').classList.add('active');
+            document.getElementById('login-form').classList.add('hidden');
+            document.getElementById('signup-form').classList.remove('hidden');
+        }
+        document.getElementById('auth-error').innerText = '';
+    }
+
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const eVal = document.getElementById('login-email').value;
+        const pVal = document.getElementById('login-password').value;
+        auth.signInWithEmailAndPassword(eVal, pVal).catch(err => {
+            document.getElementById('auth-error').innerText = err.message;
+        });
+    });
+
+    document.getElementById('signup-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nVal = document.getElementById('signup-name').value;
+        const eVal = document.getElementById('signup-email').value;
+        const pVal = document.getElementById('signup-password').value;
+        const rVal = document.getElementById('signup-referral').value.trim();
+
+        try {
+            // Check referral code first if provided
+            let refValid = false;
+            let refOwnerId = null;
+            if (rVal) {
+                const refSnap = await db.ref('referrals/' + rVal).once('value');
+                if (refSnap.exists()) {
+                    refValid = true;
+                    refOwnerId = refSnap.val().uid;
+                } else {
+                    document.getElementById('auth-error').innerText = "Invalid Referral Code";
+                    return;
+                }
+            }
+
+            const cred = await auth.createUserWithEmailAndPassword(eVal, pVal);
+            const newRefCode = "BRZ" + Math.random().toString(36).substring(2, 6).toUpperCase();
+            
+            // Save User
+            await db.ref('users/' + cred.user.uid).set({
+                name: nVal,
+                email: eVal,
+                referralCode: newRefCode,
+                address: '',
+                mobile: '',
+                firstOrderDiscountActive: refValid,
+                referredBy: refOwnerId
+            });
+
+            // Save Referral mapping
+            await db.ref('referrals/' + newRefCode).set({ uid: cred.user.uid });
+
+        } catch(err) {
+            document.getElementById('auth-error').innerText = err.message;
+        }
+    });
+
+    function logout() {
+        auth.signOut().then(() => {
+            window.location.reload();
+        });
+    }
+
+    /* ================= APP INITIALIZATION ================= */
+    function fetchUserData(uid) {
+        db.ref('users/' + uid).on('value', snap => {
+            userData = snap.val();
+            if(userData) {
+                document.getElementById('prof-name').innerText = userData.name;
+                document.getElementById('prof-email').innerText = userData.email;
+                document.getElementById('prof-refcode').innerText = userData.referralCode || 'N/A';
+                
+                // Pre-fill checkout if exists
+                if(userData.name) document.getElementById('co-name').value = userData.name;
+                if(userData.mobile) document.getElementById('co-mobile').value = userData.mobile;
+                if(userData.address) document.getElementById('co-address').value = userData.address;
+                
+                // If first order discount active via referral
+                if(userData.firstOrderDiscountActive && !appliedPromo) {
+                    appliedPromo = { code: 'REFERRAL_WELCOME', type: 'percent', value: appSettings.refDiscountPercent };
+                    document.getElementById('promo-msg').innerText = `Referral Welcome: ${appSettings.refDiscountPercent}% OFF applied!`;
+                    document.getElementById('promo-msg').style.color = "var(--primary)";
+                    document.getElementById('promo-container').style.display = 'none';
+                    updateCartUI();
+                }
+            }
+        });
+        
+        // Fetch Orders
+        db.ref('orders').orderByChild('userId').equalTo(uid).on('value', snap => {
+            const orders = [];
+            snap.forEach(child => { orders.push({ id: child.key, ...child.val() }); });
+            renderOrders(orders.reverse());
+        });
+    }
+
+    function initMainApp() {
+        splashScreen.classList.add('hidden');
+        authScreen.classList.add('hidden');
+        mainApp.classList.remove('hidden');
+
+        // Fetch Settings
+        db.ref('settings').on('value', snap => {
+            if(snap.exists()) {
+                const s = snap.val();
+                if(s.delivery) {
+                    appSettings.deliveryCharge = Number(s.delivery.charge);
+                    appSettings.freeDeliveryAbove = Number(s.delivery.freeAbove);
+                }
+                if(s.announcement) document.getElementById('anno-text').innerText = s.announcement;
+            }
+            updateCartUI();
+        });
+
+        // Fetch Sliders
+        db.ref('slider').on('value', snap => {
+            const container = document.getElementById('home-slider');
+            container.innerHTML = '';
+            let first = true;
+            snap.forEach(child => {
+                const img = document.createElement('img');
+                img.src = child.val().imageUrl;
+                img.className = 'slide ' + (first ? 'active' : '');
+                container.appendChild(img);
+                first = false;
+            });
+            startSlider();
+        });
+
+        // Fetch Products
+        db.ref('products').on('value', snap => {
+            productsList = [];
+            snap.forEach(child => {
+                productsList.push({ id: child.key, ...child.val() });
+            });
+            renderProducts();
+        });
+    }
+
+    /* ================= UI & NAVIGATION ================= */
+    function switchTab(tab) {
+        document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+        
+        document.getElementById(`view-${tab}`).classList.add('active');
+        if(tab !== 'checkout') { // Checkout hides bottom nav logic conceptually, but we handle via absolute pos
+            document.getElementById(`nav-${tab}`).classList.add('active');
+        }
+        
+        if(tab === 'cart') updateCartUI();
+    }
+
+    // Simple auto slider
+    let slideIdx = 0;
+    function startSlider() {
+        setInterval(() => {
+            const slides = document.querySelectorAll('.slide');
+            if(slides.length < 2) return;
+            slides.forEach(s => s.classList.remove('active'));
+            slideIdx = (slideIdx + 1) % slides.length;
+            slides[slideIdx].classList.add('active');
+        }, 3000);
+    }
+
+    /* ================= PRODUCT DISPLAY & CART ================= */
+    function renderProducts() {
+        const gheeGrid = document.getElementById('grid-ghee');
+        const acharGrid = document.getElementById('grid-achar');
+        gheeGrid.innerHTML = ''; acharGrid.innerHTML = '';
+
+        productsList.forEach(p => {
+            const imgUrl = Array.isArray(p.images) ? p.images[0] : p.images;
+            const isStock = p.stock > 0;
+            const card = `
+                <div class="product-card" onclick="openProductModal('${p.id}')">
+                    <img src="${imgUrl}" alt="${p.name}">
+                    <div class="p-title">${p.name}</div>
+                    <div class="p-weight">${p.weight}</div>
+                    <div class="p-price">₹${p.price}</div>
+                    <button class="btn-add" ${!isStock?'disabled':''} onclick="event.stopPropagation(); addToCart('${p.id}')">
+                        ${isStock ? 'Add to Cart' : 'Out of Stock'}
+                    </button>
+                </div>
+            `;
+            if(p.category.toLowerCase().includes('ghee')) gheeGrid.innerHTML += card;
+            else acharGrid.innerHTML += card;
+        });
+    }
+
+    function searchProducts() {
+        const q = document.getElementById('search-input').value.toLowerCase();
+        const resGrid = document.getElementById('search-results');
+        resGrid.innerHTML = '';
+        if(!q) return;
+
+        const filtered = productsList.filter(p => p.name.toLowerCase().includes(q));
+        filtered.forEach(p => {
+            const imgUrl = Array.isArray(p.images) ? p.images[0] : p.images;
+            resGrid.innerHTML += `
+                <div class="product-card" onclick="openProductModal('${p.id}')">
+                    <img src="${imgUrl}">
+                    <div class="p-title">${p.name}</div>
+                    <div class="p-price">₹${p.price}</div>
+                </div>
+            `;
+        });
+    }
+
+    let currentViewProduct = null;
+    function openProductModal(pid) {
+        const p = productsList.find(x => x.id === pid);
+        if(!p) return;
+        currentViewProduct = p;
+        
+        const slider = document.getElementById('modal-imgs');
+        slider.innerHTML = '';
+        const imgs = Array.isArray(p.images) ? p.images : [p.images];
+        imgs.forEach(url => { slider.innerHTML += `<img src="${url}">`; });
+
+        document.getElementById('modal-title').innerText = p.name;
+        document.getElementById('modal-weight').innerText = p.weight;
+        document.getElementById('modal-price').innerText = `₹${p.price}`;
+        document.getElementById('modal-desc').innerText = p.description || '';
+        
+        const btn = document.getElementById('modal-add-btn');
+        if(p.stock > 0) { btn.innerText = "Add to Cart"; btn.disabled = false; }
+        else { btn.innerText = "Out of Stock"; btn.disabled = true; }
+
+        document.getElementById('product-modal').style.display = 'flex';
+    }
+
+    function closeProductModal() { document.getElementById('product-modal').style.display = 'none'; }
+    function addFromModal() { if(currentViewProduct) { addToCart(currentViewProduct.id); closeProductModal(); } }
+
+    /* ================= CART LOGIC ================= */
+    function addToCart(pid) {
+        const p = productsList.find(x => x.id === pid);
+        if(!p || p.stock <= 0) return;
+        
+        const exist = cart.find(x => x.id === pid);
+        if(exist) {
+            if(exist.qty < p.stock) exist.qty++;
+            else alert("Maximum stock reached!");
+        } else {
+            const imgUrl = Array.isArray(p.images) ? p.images[0] : p.images;
+            cart.push({ id: p.id, name: p.name, price: Number(p.price), weight: p.weight, img: imgUrl, qty: 1 });
+        }
+        saveCart();
+    }
+
+    function updateQty(pid, change) {
+        const item = cart.find(x => x.id === pid);
+        if(!item) return;
+        item.qty += change;
+        if(item.qty <= 0) cart = cart.filter(x => x.id !== pid);
+        saveCart();
+        updateCartUI();
+    }
+
+    function saveCart() {
+        localStorage.setItem('brizam_cart', JSON.stringify(cart));
+        updateCartCount();
+    }
+
+    function updateCartCount() {
+        const cnt = cart.reduce((sum, item) => sum + item.qty, 0);
+        document.getElementById('cart-count').innerText = cnt;
+    }
+
+    function updateCartUI() {
+        const container = document.getElementById('cart-items-container');
+        container.innerHTML = '';
+        
+        if(cart.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding:20px; color:var(--text-muted)">Your cart is empty.</div>';
+            document.querySelector('.cart-summary').style.display = 'none';
+            return;
+        }
+        document.querySelector('.cart-summary').style.display = 'block';
+
+        let subtotal = 0;
+        cart.forEach(item => {
+            subtotal += item.price * item.qty;
+            container.innerHTML += `
+                <div class="cart-item">
+                    <img src="${item.img}">
+                    <div class="cart-details">
+                        <div class="p-title">${item.name} (${item.weight})</div>
+                        <div class="p-price" style="margin-bottom:0">₹${item.price}</div>
+                        <div class="cart-actions">
+                            <button class="qty-btn" onclick="updateQty('${item.id}', -1)">-</button>
+                            <span class="qty-val">${item.qty}</span>
+                            <button class="qty-btn" onclick="updateQty('${item.id}', 1)">+</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+
+        // Discount Calc
+        let discountAmt = 0;
+        if(appliedPromo) {
+            if(appliedPromo.type === 'percent') {
+                discountAmt = (subtotal * appliedPromo.value) / 100;
+            } else {
+                discountAmt = appliedPromo.value;
+            }
+        }
+        
+        let finalAfterDiscount = subtotal - discountAmt;
+        if(finalAfterDiscount < 0) finalAfterDiscount = 0;
+
+        // Delivery Calc
+        let deliveryAmt = (finalAfterDiscount >= appSettings.freeDeliveryAbove || finalAfterDiscount === 0) ? 0 : appSettings.deliveryCharge;
+        
+        let total = finalAfterDiscount + deliveryAmt;
+
+        document.getElementById('cart-subtotal').innerText = `₹${subtotal}`;
+        document.getElementById('cart-discount').innerText = `-₹${discountAmt.toFixed(2)}`;
+        document.getElementById('cart-delivery').innerText = deliveryAmt === 0 ? 'FREE' : `₹${deliveryAmt}`;
+        document.getElementById('cart-total').innerText = `₹${total.toFixed(2)}`;
+        document.getElementById('co-btn-amt').innerText = `(₹${total.toFixed(2)})`;
+    }
+
+    async function applyPromo() {
+        const code = document.getElementById('promo-code').value.trim().toUpperCase();
+        const msg = document.getElementById('promo-msg');
+        if(!code) return;
+
+        try {
+            const snap = await db.ref('discounts/' + code).once('value');
+            if(snap.exists()) {
+                const data = snap.val();
+                if(new Date(data.expiry) >= new Date()) {
+                    appliedPromo = { code: code, type: data.type, value: Number(data.value) };
+                    msg.innerText = "Code Applied!";
+                    msg.style.color = "var(--primary)";
+                    updateCartUI();
+                } else {
+                    msg.innerText = "Code Expired!"; msg.style.color = "var(--danger)";
+                }
+            } else {
+                msg.innerText = "Invalid Code!"; msg.style.color = "var(--danger)";
+            }
+        } catch(e) { console.log(e); }
+    }
+
+    /* ================= CHECKOUT & ORDERS ================= */
+    function openCheckout() {
+        if(cart.length === 0) return;
+        document.getElementById('view-cart').classList.remove('active');
+        document.getElementById('view-checkout').classList.add('active');
+    }
+
+    document.getElementById('checkout-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const subtotalText = document.getElementById('cart-subtotal').innerText.replace('₹','');
+        const discountText = document.getElementById('cart-discount').innerText.replace('-₹','');
+        const deliveryText = document.getElementById('cart-delivery').innerText.replace('₹','');
+        const totalText = document.getElementById('cart-total').innerText.replace('₹','');
+
+        const orderData = {
+            userId: currentUser.uid,
+            orderId: 'ORD' + Date.now(),
+            date: new Date().toISOString(),
+            status: 'Pending',
+            customer: {
+                name: document.getElementById('co-name').value,
+                mobile: document.getElementById('co-mobile').value,
+                address: document.getElementById('co-address').value,
+                landmark: document.getElementById('co-landmark').value
+            },
+            items: cart,
+            bill: {
+                subtotal: Number(subtotalText),
+                discount: Number(discountText),
+                delivery: deliveryText === 'FREE' ? 0 : Number(deliveryText),
+                total: Number(totalText)
+            },
+            promoCode: appliedPromo ? appliedPromo.code : null
+        };
+
+        try {
+            // Save Order
+            await db.ref('orders/' + orderData.orderId).set(orderData);
+            
+            // Update User Address Profile
+            await db.ref('users/' + currentUser.uid).update({
+                name: orderData.customer.name,
+                mobile: orderData.customer.mobile,
+                address: orderData.customer.address,
+                firstOrderDiscountActive: false // Remove if used
+            });
+
+            // Update Stock
+            cart.forEach(item => {
+                const ref = db.ref(`products/${item.id}/stock`);
+                ref.transaction(currentStock => {
+                    return (currentStock || 0) - item.qty;
+                });
+            });
+
+            // Clean up
+            cart = []; saveCart(); appliedPromo = null;
+            document.getElementById('promo-code').value = '';
+            
+            alert("Order Placed Successfully!");
+            generateInvoice(orderData);
+            switchTab('profile');
+
+        } catch(err) {
+            alert("Error placing order: " + err.message);
+        }
+    });
+
+    function renderOrders(orders) {
+        const list = document.getElementById('orders-list');
+        list.innerHTML = '';
+        if(orders.length === 0) { list.innerHTML = '<p style="padding:15px; color:#777;">No orders yet.</p>'; return; }
+
+        orders.forEach(o => {
+            let itemsHtml = o.items.map(i => `${i.name} x${i.qty}`).join(', ');
+            list.innerHTML += `
+                <div class="order-card">
+                    <span class="order-status status-${o.status}">${o.status}</span>
+                    <div style="font-weight:600; font-size:14px;">${o.orderId}</div>
+                    <div style="font-size:12px; color:var(--text-muted); margin: 5px 0;">${new Date(o.date).toLocaleDateString()}</div>
+                    <div style="font-size:13px; margin-bottom: 5px;">${itemsHtml}</div>
+                    <div style="font-weight:700; color:var(--primary);">Total: ₹${o.bill.total}</div>
+                    <button class="btn btn-secondary" style="padding: 5px; font-size: 12px; margin-top:10px; width: auto;" onclick='generateInvoice(${JSON.stringify(o)})'>Download Invoice</button>
+                </div>
+            `;
+        });
+    }
+
+    /* ================= INVOICE GENERATOR ================= */
+    function generateInvoice(o) {
+        const win = window.open('', '_blank');
+        let itemsHtml = o.items.map(i => `<tr><td>${i.name} (${i.weight})</td><td>${i.qty}</td><td>Rs.${i.price * i.qty}</td></tr>`).join('');
+        
+        const html = `
+            <html><head><title>Invoice ${o.orderId}</title>
+            <style>
+                body{ font-family: Arial; padding: 20px; color: #333; }
+                h1{ color: #2e7d32; }
+                table{ width: 100%; border-collapse: collapse; margin-top: 20px; }
+                th, td{ border: 1px solid #ddd; padding: 8px; text-align: left; }
+                .total{ font-weight: bold; font-size: 18px; text-align: right; margin-top: 10px; }
+            </style>
+            </head><body>
+                <h1>Brizam</h1>
+                <p>Pure Ghee & Homemade Achar</p>
+                <hr>
+                <h3>Invoice: ${o.orderId}</h3>
+                <p><b>Date:</b> ${new Date(o.date).toLocaleString()}</p>
+                <p><b>Customer:</b> ${o.customer.name}<br><b>Phone:</b> ${o.customer.mobile}<br><b>Address:</b> ${o.customer.address}</p>
+                <table>
+                    <tr><th>Item</th><th>Qty</th><th>Price</th></tr>
+                    ${itemsHtml}
+                </table>
+                <p style="text-align:right;">Subtotal: Rs.${o.bill.subtotal}</p>
+                <p style="text-align:right;">Discount: -Rs.${o.bill.discount}</p>
+                <p style="text-align:right;">Delivery: Rs.${o.bill.delivery}</p>
+                <div class="total">Final Total (COD): Rs.${o.bill.total}</div>
+                <script>window.print();</script>
+            </body></html>
+        `;
+        win.document.write(html);
+        win.document.close();
+    }
+
+    /* ================= PUSH NOTIFICATIONS (Browser) ================= */
+    function requestPushPermission() {
+        if (!("Notification" in window)) {
+            alert("This browser does not support desktop notification");
+        } else if (Notification.permission === "granted") {
+            alert("Notifications already enabled!");
+        } else if (Notification.permission !== "denied") {
+            Notification.requestPermission().then(permission => {
+                if (permission === "granted") {
+                    new Notification("Brizam Notifications Enabled!");
+                }
+            });
+        }
+    }
+
+    // Listen for admin notifications globally (Simulated Push)
+    db.ref('notifications').limitToLast(1).on('child_added', snap => {
+        const notif = snap.val();
+        // Prevent showing old notifications on load by checking timestamp
+        if(notif.time && (Date.now() - notif.time < 60000)) { 
+            if (Notification.permission === "granted") {
+                new Notification(notif.title, { body: notif.message, icon: notif.image || '' });
+            } else {
+                alert(`📢 ${notif.title}\n${notif.message}`); // Fallback
+            }
+        }
+    });
+
+</script>
+</body>
+</html>
